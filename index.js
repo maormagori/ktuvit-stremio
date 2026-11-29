@@ -40,14 +40,14 @@ addon.get("/README.md", (req, res) => {
 
 addon.get("/subtitles/:type/:imdbId/:query?.json", [
   respondWithHeaders,
-  ensureKtuvitReady,
+  ensureKtuvitReady({ subtitles: true }),
   extractTitleInfo,
   fetchSubsMiddleware,
   formatSubs,
 ]);
 
 addon.get("/srt/:ktuvitId/:subId?.srt", [
-  ensureKtuvitReady,
+  ensureKtuvitReady(),
   downloadSrtFromKtuvit,
 ]);
 

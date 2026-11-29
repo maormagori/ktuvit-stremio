@@ -4,10 +4,13 @@ const logger = require("../common/logger");
 
 const LOGIN_TIMEOUT_MS = 10000;
 const RETRY_DELAY_MS = 30000;
+// Sessions rejected within 30 seconds of login may be blocked upstream.
+const FRESH_SESSION_MS = 30000;
 const loginCookieRegex = /^u=[A-F0-9]+&g=[A-F0-9]+$/i;
 let ktuvit;
 let initialization;
 let retryAt = 0;
+let authenticatedAt;
 
 const initKtuvitManager = async () => {
   if (ktuvit) {
@@ -47,6 +50,7 @@ const initKtuvitManager = async () => {
           throw new Error("Ktuvit login failed.");
         }
         ktuvit = new ktuvitManager(loginCookie);
+        authenticatedAt = Date.now();
         logger.info("Done initializing Ktuvit manager.");
         return ktuvit;
       } finally {
@@ -66,25 +70,34 @@ const initKtuvitManager = async () => {
 
 const invalidateKtuvitManager = (err, manager = ktuvit) => {
   const status = err?.status || err?.statusCode || err?.response?.status;
-  if ((status === 401 || status === 403) && manager === ktuvit) {
+  if ((status === 401 || status === 403) && manager && manager === ktuvit) {
     ktuvit = undefined;
-    retryAt = 0;
+    retryAt =
+      Date.now() - authenticatedAt < FRESH_SESSION_MS
+        ? Date.now() + RETRY_DELAY_MS
+        : 0;
   }
 };
 
-const ensureKtuvitReady = async (req, res, next) => {
-  try {
-    req.ktuvitManager = await initKtuvitManager();
-    next();
-  } catch {
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader(
-      "Retry-After",
-      String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000)))
-    );
-    res.status(503).send({ error: "Ktuvit is temporarily unavailable." });
-  }
-};
+const ensureKtuvitReady =
+  ({ subtitles = false } = {}) =>
+  async (req, res, next) => {
+    try {
+      req.ktuvitManager = await initKtuvitManager();
+      next();
+    } catch {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader(
+        "Retry-After",
+        String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000)))
+      );
+      if (subtitles) {
+        res.status(200).send({ subtitles: [], cacheMaxAge: 0 });
+      } else {
+        res.status(503).send({ error: "Ktuvit is temporarily unavailable." });
+      }
+    }
+  };
 
 module.exports = {
   initKtuvitManager,

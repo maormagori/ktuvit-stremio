@@ -6,6 +6,7 @@
 .env
 .env.*
 !.env.example
+config/local*.json
 node_modules
 .npm
 .npmrc

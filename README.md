@@ -183,13 +183,16 @@ lookups can currently succeed.
 
 Authentication requests have a 10-second deadline. Concurrent requests share
 one login attempt; after a failed attempt, another request can retry after a
-30-second cooldown. Requests requiring unavailable authentication return HTTP
-503 with `Cache-Control: no-store` and `Retry-After`. Explicit upstream 401/403
-responses invalidate the session so a later request can log in again.
+30-second cooldown. Explicit upstream 401/403 responses invalidate the session.
+Sessions rejected within 30 seconds of login trigger the same cooldown; older
+sessions can log in again on the next request.
 
-Failed title lookups, subtitle-list requests, and downloads return non-cacheable
-HTTP 502 responses rather than successful empty results or invalid subtitle
-files. Successful lookups with no subtitles still return an empty list.
+Failed title lookups, subtitle-list requests, and unavailable authentication
+return HTTP 200 with `{ "subtitles": [], "cacheMaxAge": 0 }` and
+`Cache-Control: no-store`, so Stremio can show an empty list without caching the
+failure. Successful lookups with no subtitles still return a normal empty list.
+SRT downloads return non-cacheable HTTP 503 with `Retry-After` when authentication
+is unavailable, or HTTP 502 when the download fails or returns invalid content.
 
 These safeguards address known failure modes. They do not establish why any
 particular public deployment is unavailable, or recognize every possible

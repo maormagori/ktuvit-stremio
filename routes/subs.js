@@ -5,6 +5,7 @@ const {
 const { type } = require("../common/ktuvitEnums");
 const { getOrFetch } = require("../common/subsCache");
 const logger = require("../common/logger");
+const { errorDetails } = require("../common/errorDetails");
 const config = require("config");
 const { distance } = require("fastest-levenshtein");
 
@@ -24,7 +25,7 @@ const exitEarlyWithEmptySubtitlesArray = (res) => {
 
 const respondWithUpstreamError = (res) => {
   res.setHeader("Cache-Control", "no-store");
-  res.status(502).send({ subtitles: [] });
+  res.status(200).send({ subtitles: [], cacheMaxAge: 0 });
 };
 
 const fetchSubsMiddleware = async (req, res, next) => {
@@ -49,8 +50,9 @@ const fetchSubsMiddleware = async (req, res, next) => {
     });
     req.ktuvitSubs = ktuvitFetchedSubs;
     next();
-  } catch {
+  } catch (err) {
     logger.error("Error occurred while fetching title subs from ktuvit", {
+      error: errorDetails(err),
       ktuvitID: req.title?.ktuvitID,
     });
     respondWithUpstreamError(res);
@@ -92,6 +94,7 @@ const extractTitleInfo = async (req, res, next) => {
   } catch (err) {
     invalidateKtuvitManager(err, manager);
     logger.error("Unable to get title's ktuvit ID", {
+      error: errorDetails(err),
       type,
       imdbID,
       season,

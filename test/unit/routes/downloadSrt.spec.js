@@ -153,11 +153,23 @@ describe("downloadSrtFromKtuvit", function () {
     assert.ok(res.end.notCalled);
   });
 
-  it("handles synchronous downloader failures without exposing their content", function () {
-    mockKtuvit.downloadSubtitle.throws(new Error("SECRET_CREDENTIAL"));
+  it("logs safe diagnostics for synchronous downloader failures", function () {
+    mockKtuvit.downloadSubtitle.throws(
+      Object.assign(new Error("Forbidden"), {
+        status: 403,
+        code: "EACCESS",
+        request: { headers: { Cookie: "SECRET_CREDENTIAL" } },
+        response: { text: "SECRET_CREDENTIAL" },
+      })
+    );
     downloadSrtFromKtuvit({ params: {} }, res);
     assert.ok(res.status.calledWith(502));
     assert.ok(!everythingLogged().includes("SECRET_CREDENTIAL"));
+    assert.deepStrictEqual(mockLogger.error.firstCall.args[1].error, {
+      message: "Forbidden",
+      status: 403,
+      code: "EACCESS",
+    });
   });
 
   it("does not send a second response when a download rejects after its callback", async function () {

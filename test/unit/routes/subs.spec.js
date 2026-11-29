@@ -201,21 +201,31 @@ describe("fetchSubsMiddleware", function () {
     assert.deepStrictEqual(second.req.ktuvitSubs, SUBS);
   });
 
-  it("should return an uncacheable 502 when Ktuvit fails and retry the next request", async function () {
-    getSubsIDsListMovie
-      .onFirstCall()
-      .rejects(new Error("upstream authentication cookie: secret"));
+  it("should return an uncacheable empty response when Ktuvit fails and retry the next request", async function () {
+    getSubsIDsListMovie.onFirstCall().rejects(
+      Object.assign(new Error("Ktuvit request timed out"), {
+        code: "ETIMEDOUT",
+        request: { headers: { Cookie: "secret" } },
+      })
+    );
 
     const failed = await callWith("Freies.Land.2019.D.BDRip.avi");
-    sinon.assert.calledOnceWithExactly(failed.res.status, 502);
+    sinon.assert.calledOnceWithExactly(failed.res.status, 200);
     sinon.assert.calledOnceWithExactly(
       failed.res.setHeader,
       "Cache-Control",
       "no-store"
     );
-    sinon.assert.calledOnceWithExactly(failed.res.send, { subtitles: [] });
+    sinon.assert.calledOnceWithExactly(failed.res.send, {
+      subtitles: [],
+      cacheMaxAge: 0,
+    });
     sinon.assert.notCalled(failed.next);
     assert.ok(!JSON.stringify(logger.error.args).includes("secret"));
+    assert.deepStrictEqual(logger.error.firstCall.args[1].error, {
+      message: "Ktuvit request timed out",
+      code: "ETIMEDOUT",
+    });
 
     const retried = await callWith("Freies.Land.2019.DVDRIP.avi");
     assert.deepStrictEqual(retried.req.ktuvitSubs, SUBS);
@@ -291,8 +301,8 @@ describe("fetchSubsMiddleware", function () {
       oldManager
     );
     sinon.assert.notCalled(newManager.getSubsIDsListMovie);
-    sinon.assert.calledOnceWithExactly(oldResponse.status, 502);
-    sinon.assert.calledOnceWithExactly(newResponse.status, 502);
+    sinon.assert.calledOnceWithExactly(oldResponse.status, 200);
+    sinon.assert.calledOnceWithExactly(newResponse.status, 200);
     sinon.assert.notCalled(oldNext);
     sinon.assert.notCalled(newNext);
 
@@ -334,23 +344,33 @@ describe("extractTitleInfo", function () {
     params: { type: "movie", imdbId },
   });
 
-  it("should return an uncacheable 502 for title lookup failures without logging upstream secrets", async function () {
-    const error = new Error("upstream authentication cookie: secret");
+  it("should return an uncacheable empty response for title lookup failures without logging upstream secrets", async function () {
+    const error = Object.assign(new Error("IMDb lookup failed"), {
+      status: 403,
+      response: { headers: { "set-cookie": "secret" }, text: "secret" },
+    });
     getKtuvitID.onFirstCall().rejects(error);
     const res = responseSpy();
     const next = sinon.spy();
 
     await extractTitleInfo(requestFor(), res, next);
 
-    sinon.assert.calledOnceWithExactly(res.status, 502);
+    sinon.assert.calledOnceWithExactly(res.status, 200);
     sinon.assert.calledOnceWithExactly(
       res.setHeader,
       "Cache-Control",
       "no-store"
     );
-    sinon.assert.calledOnceWithExactly(res.send, { subtitles: [] });
+    sinon.assert.calledOnceWithExactly(res.send, {
+      subtitles: [],
+      cacheMaxAge: 0,
+    });
     sinon.assert.notCalled(next);
     assert.ok(!JSON.stringify(logger.error.args).includes("secret"));
+    assert.deepStrictEqual(logger.error.firstCall.args[1].error, {
+      message: "IMDb lookup failed",
+      status: 403,
+    });
 
     const retried = requestFor();
     await extractTitleInfo(retried, responseSpy(), next);

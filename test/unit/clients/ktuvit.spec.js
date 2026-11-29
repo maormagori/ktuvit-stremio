@@ -88,7 +88,7 @@ describe("Ktuvit initialization", function () {
       send: sinon.spy(),
     };
     const next = sinon.spy();
-    await client.ensureKtuvitReady({}, res, next);
+    await client.ensureKtuvitReady()({}, res, next);
     assert.ok(res.status.calledWith(503));
     assert.ok(res.setHeader.calledWith("Cache-Control", "no-store"));
     assert.ok(res.setHeader.calledWith("Retry-After", "30"));
@@ -145,8 +145,35 @@ describe("Ktuvit initialization", function () {
     client.invalidateKtuvitManager({ status: 401 }, {});
     await client.initKtuvitManager();
     assert.ok(fetchStub.calledOnce);
+    clock.tick(30000);
     client.invalidateKtuvitManager({ response: { status: 403 } }, current);
     await client.initKtuvitManager();
     assert.ok(fetchStub.calledTwice);
+  });
+  it("cools down repeated fresh unauthorized sessions and ignores stale failures", async function () {
+    for (const status of [401, 403]) {
+      const current = await client.initKtuvitManager();
+      const calls = fetchStub.callCount;
+      clock.tick(29999);
+      client.invalidateKtuvitManager({ status }, current);
+      client.invalidateKtuvitManager({ status }, current);
+      await assert.rejects(
+        client.initKtuvitManager(),
+        /temporarily unavailable/
+      );
+      clock.tick(29999);
+      await assert.rejects(
+        client.initKtuvitManager(),
+        /temporarily unavailable/
+      );
+      assert.strictEqual(fetchStub.callCount, calls);
+      clock.tick(1);
+      const renewed = await client.initKtuvitManager();
+      client.invalidateKtuvitManager({ status }, current);
+      assert.strictEqual(await client.initKtuvitManager(), renewed);
+      assert.strictEqual(fetchStub.callCount, calls + 1);
+      clock.tick(30000);
+      client.invalidateKtuvitManager({ status }, renewed);
+    }
   });
 });

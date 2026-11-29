@@ -71,8 +71,14 @@ describe("addon availability", function () {
       request.on("error", reject);
     });
 
-  const unavailable = (response) => {
-    assert.strictEqual(response.status, 503);
+  const unavailable = (response, subtitles = false) => {
+    assert.strictEqual(response.status, subtitles ? 200 : 503);
+    if (subtitles) {
+      assert.deepStrictEqual(JSON.parse(response.body), {
+        subtitles: [],
+        cacheMaxAge: 0,
+      });
+    }
     assert.strictEqual(response.headers["cache-control"], "no-store");
     assert.strictEqual(response.headers["retry-after"], "30");
     assert.ok(!response.body.includes("credential"));
@@ -82,7 +88,7 @@ describe("addon availability", function () {
     config.get.throws(new Error("Missing credentials"));
     assert.strictEqual((await get("/manifest.json")).status, 200);
     assert.strictEqual((await get("/")).status, 200);
-    unavailable(await get("/subtitles/movie/tt1234567.json"));
+    unavailable(await get("/subtitles/movie/tt1234567.json"), true);
     unavailable(await get("/srt/title/sub.srt"));
     assert.ok(login.notCalled);
   });
@@ -110,7 +116,7 @@ describe("addon availability", function () {
     assert.strictEqual((await get("/")).status, 200);
     assert.ok(login.calledOnce);
     abort.abort();
-    unavailable(await subtitles);
+    unavailable(await subtitles, true);
     unavailable(await download);
     unavailable(await get("/srt/title/sub.srt"));
     assert.ok(login.calledOnce);

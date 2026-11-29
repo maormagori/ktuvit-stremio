@@ -4,6 +4,7 @@ const {
 } = require("../clients/ktuvit");
 const config = require("config");
 const logger = require("../common/logger");
+const { errorDetails } = require("../common/errorDetails");
 
 const DETECTION_BYTES = config.get("bytesNeededForDetection");
 
@@ -32,6 +33,7 @@ const downloadSrtFromKtuvit = (req, res) => {
     }
     responded = true;
     logger.error(description, {
+      error: errorDetails(err),
       ktuvitTitleID: titleKtuvitId,
       ktuvitSubID: subKtuvitId,
       description,
